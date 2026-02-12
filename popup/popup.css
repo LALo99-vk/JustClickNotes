@@ -1,0 +1,611 @@
+/* ─────────────────────────────────────────────
+   popup/popup.css — AI Smart Notes Popup Styles
+   Dark theme · 380px fixed width · 560px max height
+   ───────────────────────────────────────────── */
+
+/* ── CSS Variables ── */
+:root {
+  --bg-primary: #1a1a2e;
+  --bg-secondary: #16213e;
+  --bg-tertiary: #0f3460;
+  --accent: #e94560;
+  --text-primary: #eaeaea;
+  --text-muted: #888;
+  --border: #2a2a4a;
+
+  /* Type badge colors */
+  --type-note: #4CAF50;
+  --type-heading: #2196F3;
+  --type-bullet: #FF9800;
+  --type-paragraph: #9C27B0;
+  --type-highlight: #FFEB3B;
+  --type-flowchart: #00BCD4;
+  --type-bold: #F44336;
+  --type-comment: #FF5722;
+}
+
+/* ── Reset & Base ── */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  width: 380px;
+  max-height: 560px;
+  overflow: hidden;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  max-height: 560px;
+}
+
+/* ── Full-tab mode: remove popup size constraints ── */
+body.full-tab-mode {
+  width: 100%;
+  max-width: 680px;
+  max-height: none;
+  margin: 0 auto;
+  height: 100vh;
+}
+
+body.full-tab-mode .notes-list {
+  max-height: none;
+  flex: 1;
+}
+
+body.full-tab-mode .flowchart-container {
+  max-height: 400px;
+}
+
+/* ─────────────────────────────────────────────
+   1. HEADER
+   ───────────────────────────────────────────── */
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: none;
+  flex-shrink: 0;
+  position: relative;
+}
+
+/* Animated gradient line under header */
+.header::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 2px;
+  background: linear-gradient(90deg, var(--accent), #00BCD4, var(--accent));
+  background-size: 200% 100%;
+  animation: gradient-slide 3s linear infinite;
+}
+
+@keyframes gradient-slide {
+  0%   { background-position: 0% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.header-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: 0.3px;
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.expand-btn {
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 14px;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+  line-height: 1;
+}
+
+.expand-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--accent);
+  background: rgba(233, 69, 96, 0.1);
+}
+
+.header-version {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+/* ─────────────────────────────────────────────
+   2. NOTEBOOK BAR
+   ───────────────────────────────────────────── */
+
+.notebook-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.notebook-label {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.notebook-select {
+  flex: 1;
+  padding: 5px 8px;
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 12px;
+  cursor: pointer;
+  outline: none;
+}
+
+.notebook-select:focus {
+  border-color: var(--accent);
+}
+
+.notebook-create-btn {
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-tertiary);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+  flex-shrink: 0;
+}
+
+.notebook-create-btn:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
+/* ─────────────────────────────────────────────
+   3. ACTIVE NOTEBOOK INDICATOR
+   ───────────────────────────────────────────── */
+
+.active-notebook-row {
+  padding: 6px 16px;
+  flex-shrink: 0;
+}
+
+.active-notebook-pill {
+  display: inline-block;
+  padding: 3px 10px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 12px;
+  letter-spacing: 0.2px;
+}
+
+/* ─────────────────────────────────────────────
+   4. SEARCH BAR
+   ───────────────────────────────────────────── */
+
+.search-bar {
+  padding: 6px 16px 8px;
+  flex-shrink: 0;
+}
+
+.search-input {
+  width: 100%;
+  padding: 7px 10px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 12px;
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+.search-input::placeholder {
+  color: var(--text-muted);
+}
+
+.search-input:focus {
+  border-color: var(--accent);
+}
+
+/* ─────────────────────────────────────────────
+   5. NOTES LIST
+   ───────────────────────────────────────────── */
+
+.notes-list {
+  flex: 1;
+  overflow-y: auto;
+  max-height: 300px;
+  padding: 8px 16px;
+  scroll-behavior: smooth;
+}
+
+/* Scrollbar styling */
+.notes-list::-webkit-scrollbar {
+  width: 5px;
+}
+
+.notes-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.notes-list::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 3px;
+}
+
+.notes-list::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+/* ── NOTE CARD ── */
+
+.note-card {
+  position: relative;
+  background: var(--bg-secondary);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.note-card:hover {
+  background: var(--bg-tertiary);
+}
+
+/* Border color per note type */
+.note-card[data-type="note"]      { border-left-color: var(--type-note); }
+.note-card[data-type="heading"]   { border-left-color: var(--type-heading); }
+.note-card[data-type="bullet"]    { border-left-color: var(--type-bullet); }
+.note-card[data-type="paragraph"] { border-left-color: var(--type-paragraph); }
+.note-card[data-type="highlight"] { border-left-color: var(--type-highlight); }
+.note-card[data-type="flowchart"] { border-left-color: var(--type-flowchart); }
+.note-card[data-type="bold"]      { border-left-color: var(--type-bold); }
+.note-card[data-type="comment"]   { border-left-color: var(--type-comment); }
+
+/* ── TYPE BADGE ── */
+
+.note-type {
+  display: inline-block;
+  padding: 1px 7px;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  border-radius: 8px;
+  margin-bottom: 5px;
+  color: #fff;
+  background: var(--accent);
+}
+
+.note-card[data-type="note"] .note-type      { background: var(--type-note); }
+.note-card[data-type="heading"] .note-type    { background: var(--type-heading); }
+.note-card[data-type="bullet"] .note-type     { background: var(--type-bullet); }
+.note-card[data-type="paragraph"] .note-type  { background: var(--type-paragraph); }
+.note-card[data-type="highlight"] .note-type  { background: var(--type-highlight); color: #222; }
+.note-card[data-type="flowchart"] .note-type  { background: var(--type-flowchart); }
+.note-card[data-type="bold"] .note-type       { background: var(--type-bold); }
+.note-card[data-type="comment"] .note-type    { background: var(--type-comment); }
+
+/* ── NOTE CONTENT ── */
+
+.note-content {
+  font-family: 'Courier New', Courier, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-primary);
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+/* Bold type styling */
+.note-card[data-type="bold"] .note-content {
+  font-weight: 700;
+}
+
+/* Heading type styling */
+.note-card[data-type="heading"] .note-content {
+  font-size: 14px;
+  font-weight: 700;
+  font-family: system-ui, sans-serif;
+}
+
+/* Bullet type styling */
+.note-card[data-type="bullet"] .note-content::before {
+  content: "• ";
+  color: var(--type-bullet);
+  font-weight: 700;
+}
+
+/* Highlight type styling */
+.note-card[data-type="highlight"] .note-content {
+  background: rgba(255, 235, 59, 0.15);
+  padding: 2px 4px;
+  border-radius: 2px;
+}
+
+/* ── COMMENT SECTION ── */
+
+.note-comment {
+  font-style: italic;
+  color: #aaa;
+  font-size: 12px;
+  margin-top: 4px;
+  border-top: 1px solid var(--border);
+  padding-top: 4px;
+}
+
+/* ── NOTE META (source + date) ── */
+
+.note-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid var(--border);
+  gap: 6px;
+}
+
+.note-source {
+  font-size: 10px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 180px;
+}
+
+.note-date {
+  font-size: 10px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ── "FROM THIS PAGE" BADGE ── */
+
+.note-current-page {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: var(--type-note);
+}
+
+.note-current-page::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  background: var(--type-note);
+  border-radius: 50%;
+}
+
+/* ── DELETE BUTTON ── */
+
+.note-delete-btn {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: var(--text-muted);
+  border: none;
+  border-radius: 3px;
+  font-size: 12px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s, color 0.15s, background 0.15s;
+}
+
+.note-card:hover .note-delete-btn {
+  opacity: 1;
+}
+
+.note-delete-btn:hover {
+  color: var(--accent);
+  background: rgba(233, 69, 96, 0.15);
+}
+
+/* ─────────────────────────────────────────────
+   6. EMPTY STATE
+   ───────────────────────────────────────────── */
+
+.empty-state {
+  display: none;
+  text-align: center;
+  color: var(--text-muted);
+  padding: 32px 16px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.empty-state.visible {
+  display: block;
+}
+
+/* ─────────────────────────────────────────────
+   7. FLOWCHART CONTAINER
+   ───────────────────────────────────────────── */
+
+.flowchart-container {
+  display: none;
+  padding: 12px;
+  margin: 8px 16px;
+  background: var(--bg-tertiary);
+  border-radius: 8px;
+  overflow: auto;
+}
+
+.flowchart-container.visible {
+  display: block;
+}
+
+/* ─────────────────────────────────────────────
+   8. BOTTOM ACTION BAR
+   ───────────────────────────────────────────── */
+
+.bottom-bar {
+  display: flex;
+  gap: 6px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-primary);
+  flex-shrink: 0;
+}
+
+.action-btn {
+  flex: 1;
+  padding: 7px 4px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: center;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
+}
+
+.action-btn:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
+.action-btn:active {
+  transform: scale(0.97);
+}
+
+/* ── Export Controls ── */
+
+#export-controls {
+  display: flex;
+  gap: 6px;
+  flex: 1;
+}
+
+#export-layout-select {
+  flex: 1;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 4px 6px;
+  font-size: 12px;
+  cursor: pointer;
+  outline: none;
+}
+
+#export-layout-select:focus {
+  border-color: var(--accent);
+}
+
+#export-controls #export-html-btn {
+  padding: 7px 12px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
+}
+
+#export-controls #export-html-btn:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
+#export-controls #export-html-btn:active {
+  transform: scale(0.97);
+}
+
+/* ─────────────────────────────────────────────
+   NOTE CARD ENTRANCE ANIMATION
+   ───────────────────────────────────────────── */
+
+@keyframes note-card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.note-card {
+  animation: note-card-enter 0.25s ease forwards;
+}
+
+.note-card:nth-child(1)  { animation-delay: 0s; }
+.note-card:nth-child(2)  { animation-delay: 0.04s; }
+.note-card:nth-child(3)  { animation-delay: 0.08s; }
+.note-card:nth-child(4)  { animation-delay: 0.12s; }
+.note-card:nth-child(5)  { animation-delay: 0.16s; }
+.note-card:nth-child(6)  { animation-delay: 0.2s; }
+.note-card:nth-child(7)  { animation-delay: 0.24s; }
+.note-card:nth-child(8)  { animation-delay: 0.28s; }
+.note-card:nth-child(9)  { animation-delay: 0.32s; }
+.note-card:nth-child(10) { animation-delay: 0.36s; }
+
+/* ─────────────────────────────────────────────
+   ERROR BANNER
+   ───────────────────────────────────────────── */
+
+#error-banner {
+  background: var(--accent);
+  color: #fff;
+  font-size: 12px;
+  padding: 8px 16px;
+  text-align: center;
+  flex-shrink: 0;
+}

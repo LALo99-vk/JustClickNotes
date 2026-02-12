@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Smart Notes Panel</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+
+  <!-- ── 1. PANEL HEADER ── -->
+  <header class="panel-header">
+    <h1 class="panel-title">📚 AI Smart Notes</h1>
+    <button id="close-panel-btn" class="close-btn" title="Close panel">✕</button>
+  </header>
+
+  <!-- ── 2. ACTIVE NOTEBOOK BAR ── -->
+  <div class="notebook-bar">
+    <span class="notebook-label">Active:</span>
+    <span id="panel-notebook-name" class="notebook-name">Default</span>
+  </div>
+
+  <!-- ── 3. CURRENT PAGE SECTION ── -->
+  <section id="current-page-section" class="panel-section" style="display: none;">
+    <h2 class="section-heading">📍 Notes from this page:</h2>
+    <div id="current-page-notes" class="notes-container"></div>
+  </section>
+
+  <!-- ── 4. ALL NOTES SECTION ── -->
+  <section class="panel-section">
+    <h2 class="section-heading">All notes:</h2>
+    <div id="panel-notes-list" class="notes-container"></div>
+  </section>
+
+  <!-- ── 5. EMPTY STATE ── -->
+  <div id="panel-empty" class="empty-state">
+    No notes yet
+  </div>
+
+  <!-- ── 6. QUICK ADD SECTION ── -->
+  <div class="quick-add-section">
+    <textarea id="quick-add-input" class="quick-add-textarea" placeholder="Quick note... (Enter to save)"></textarea>
+    <button id="quick-add-btn" class="quick-add-btn">Add Note</button>
+  </div>
+
+  <script src="panel.js"></script>
+</body>
+</html>

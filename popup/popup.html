@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Smart Notes</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+
+  <!-- ── 1. HEADER ── -->
+  <header class="header">
+    <h1 class="header-title">AI Smart Notes</h1>
+    <div class="header-right">
+      <button id="expand-tab-btn" class="expand-btn" title="Open in full tab">⛶</button>
+      <span class="header-version">v1.0</span>
+    </div>
+  </header>
+
+  <!-- ── 2. NOTEBOOK BAR ── -->
+  <div class="notebook-bar">
+    <label class="notebook-label" for="notebook-select">Notebook:</label>
+    <select id="notebook-select" class="notebook-select"></select>
+    <button id="create-notebook-btn" class="notebook-create-btn" title="Create new notebook">＋</button>
+  </div>
+
+  <!-- ── 3. ACTIVE NOTEBOOK INDICATOR ── -->
+  <div class="active-notebook-row">
+    <div id="active-notebook-label" class="active-notebook-pill">Active: Default</div>
+  </div>
+
+  <!-- ── 4. SEARCH BAR ── -->
+  <div class="search-bar">
+    <input type="text" id="search-input" class="search-input" placeholder="Search notes...">
+  </div>
+
+  <!-- ── 5. NOTES LIST ── -->
+  <div id="notes-list" class="notes-list"></div>
+
+  <!-- ── 6. EMPTY STATE ── -->
+  <div id="empty-state" class="empty-state">
+    No notes yet. Select text and right-click to save.
+  </div>
+
+  <!-- ── 7. FLOWCHART VIEWER ── -->
+  <div id="flowchart-container" class="flowchart-container"></div>
+
+  <!-- ── 8. BOTTOM ACTION BAR ── -->
+  <footer class="bottom-bar">
+    <button id="copy-all-btn" class="action-btn">📋 Copy All</button>
+    <div id="export-controls">
+      <select id="export-layout-select">
+        <option value="a4">📄 A4 Layout</option>
+        <option value="ruled">📓 Ruled Notebook</option>
+        <option value="study">📋 Study Sheet</option>
+      </select>
+      <button id="export-html-btn">🖨️ Export</button>
+    </div>
+    <button id="open-panel-btn" class="action-btn">📌 Open Panel</button>
+  </footer>
+
+  <!-- Scripts -->
+  <script src="../libs/mermaid.min.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
