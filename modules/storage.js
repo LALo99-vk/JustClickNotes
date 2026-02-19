@@ -140,6 +140,11 @@ export async function addNote(noteObject) {
       }
     }
 
+    // ── default optional hierarchy fields ──
+    if (noteObject.parentId === undefined) noteObject.parentId = null;
+    if (noteObject.order === undefined) noteObject.order = 0;
+    if (noteObject.collapsed === undefined) noteObject.collapsed = false;
+
     const data = await _getStorageData();
     const notebooks = data.notebooks || {};
     const target = noteObject.notebook;
@@ -185,6 +190,13 @@ export async function deleteNote(noteId, notebookName) {
       throw new Error(
         `deleteNote: note "${noteId}" not found in "${notebookName}"`
       );
+    }
+
+    // Promote children to top-level when deleting a parent
+    for (const note of notes) {
+      if (note.parentId === noteId) {
+        note.parentId = null;
+      }
     }
 
     notes.splice(index, 1);
@@ -387,6 +399,83 @@ export async function appendToNote(noteId, notebookName, appendText) {
     return true;
   } catch (error) {
     console.error("[storage] appendToNote failed:", error);
+    throw error;
+  }
+}
+
+// ─────────────────────────────────────────────
+// 11. updateNoteFields
+// ─────────────────────────────────────────────
+
+/**
+ * Update specific fields on an existing note (parentId, order, collapsed, etc.).
+ *
+ * @param {string} noteId       — the note's unique id
+ * @param {string} notebookName — the notebook containing the note
+ * @param {Object} fields       — key/value pairs to merge onto the note
+ * @returns {Promise<boolean>} true on success
+ * @throws {Error} if notebook or note not found
+ */
+export async function updateNoteFields(noteId, notebookName, fields) {
+  try {
+    const data = await _getStorageData();
+    const notebooks = data.notebooks || {};
+    const notes = notebooks[notebookName];
+
+    if (!notes) {
+      throw new Error(`updateNoteFields: notebook "${notebookName}" not found`);
+    }
+
+    const noteIndex = notes.findIndex((n) => n.id === noteId);
+    if (noteIndex === -1) {
+      throw new Error(
+        `updateNoteFields: note "${noteId}" not found in "${notebookName}"`
+      );
+    }
+
+    Object.assign(notebooks[notebookName][noteIndex], fields);
+    await _setStorageData({ notebooks });
+    return true;
+  } catch (error) {
+    console.error("[storage] updateNoteFields failed:", error);
+    throw error;
+  }
+}
+
+// ─────────────────────────────────────────────
+// 12. reorderNotes
+// ─────────────────────────────────────────────
+
+/**
+ * Bulk-update parentId and order for multiple notes in a notebook.
+ * Each entry in `updates` is { noteId, parentId, order }.
+ *
+ * @param {string} notebookName
+ * @param {Array<{noteId:string, parentId:string|null, order:number}>} updates
+ * @returns {Promise<boolean>}
+ */
+export async function reorderNotes(notebookName, updates) {
+  try {
+    const data = await _getStorageData();
+    const notebooks = data.notebooks || {};
+    const notes = notebooks[notebookName];
+
+    if (!notes) {
+      throw new Error(`reorderNotes: notebook "${notebookName}" not found`);
+    }
+
+    for (const u of updates) {
+      const note = notes.find((n) => n.id === u.noteId);
+      if (note) {
+        note.parentId = u.parentId;
+        note.order = u.order;
+      }
+    }
+
+    await _setStorageData({ notebooks });
+    return true;
+  } catch (error) {
+    console.error("[storage] reorderNotes failed:", error);
     throw error;
   }
 }

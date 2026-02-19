@@ -227,47 +227,107 @@ async function onCreateNotebook() {
 }
 
 // ─────────────────────────────────────────────
-// Render notes
+// Render notes (tree view)
 // ─────────────────────────────────────────────
 
 /**
- * Render note cards into #notes-list.
- * Handles search filtering, empty state, and event delegation.
+ * Build a tree from flat notes array.
+ * Returns { topLevel: Note[], childrenMap: { parentId: Note[] } }
+ */
+function buildNoteTree(notes) {
+  const childrenMap = {};
+  const topLevel = [];
+
+  for (const note of notes) {
+    // Backfill defaults for notes saved before hierarchy was added
+    if (note.parentId === undefined) note.parentId = null;
+    if (note.order === undefined) note.order = 0;
+    if (note.collapsed === undefined) note.collapsed = false;
+  }
+
+  for (const note of notes) {
+    if (note.parentId) {
+      if (!childrenMap[note.parentId]) childrenMap[note.parentId] = [];
+      childrenMap[note.parentId].push(note);
+    } else {
+      topLevel.push(note);
+    }
+  }
+
+  // Sort each group by order
+  const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0);
+  topLevel.sort(byOrder);
+  for (const key in childrenMap) {
+    childrenMap[key].sort(byOrder);
+  }
+
+  return { topLevel, childrenMap };
+}
+
+/**
+ * Render note cards into #notes-list as a hierarchical tree.
+ * Handles search filtering, empty state, collapse/expand, and drag-drop.
  */
 function renderNotes(notes, pageUrl) {
-  // Hide flowchart viewer when re-rendering
   flowchartContainer.classList.remove("visible");
   flowchartContainer.innerHTML = "";
 
-  // Filter by search
+  // Filter by search — if searching, show flat results
   const query = (searchInput.value || "").trim().toLowerCase();
   const filtered = query
     ? notes.filter((n) => n.content.toLowerCase().includes(query))
     : notes;
 
-  // Empty state
   if (filtered.length === 0) {
     notesList.innerHTML = "";
     emptyState.classList.add("visible");
     return;
   }
-
   emptyState.classList.remove("visible");
 
-  // Build HTML — newest first
-  const sorted = [...filtered].sort(
-    (a, b) => new Date(b.created_at) - new Date(a.created_at)
-  );
+  // If searching, render flat (no tree hierarchy in search results)
+  if (query) {
+    const sorted = [...filtered].sort(
+      (a, b) => new Date(b.created_at) - new Date(a.created_at)
+    );
+    notesList.innerHTML = sorted.map((n) => buildNoteCardHTML(n, pageUrl, false)).join("");
+  } else {
+    // Render as tree
+    const { topLevel, childrenMap } = buildNoteTree(filtered);
+    let html = "";
+    for (const note of topLevel) {
+      html += buildNoteCardHTML(note, pageUrl, false);
+      const children = childrenMap[note.id];
+      if (children && children.length > 0) {
+        const hidden = note.collapsed ? ' style="display:none"' : "";
+        html += `<div class="note-children" data-parent="${note.id}"${hidden}>`;
+        for (const child of children) {
+          html += buildNoteCardHTML(child, pageUrl, true);
+        }
+        html += `</div>`;
+      }
+    }
+    notesList.innerHTML = html;
+  }
 
-  notesList.innerHTML = sorted.map((note) => buildNoteCardHTML(note, pageUrl)).join("");
-
-  // Attach event listeners via delegation
+  // Attach event listeners
   notesList.querySelectorAll(".note-delete-btn").forEach((btn) => {
     btn.addEventListener("click", onDeleteNote);
   });
-
   notesList.querySelectorAll(".note-card").forEach((card) => {
     card.addEventListener("click", onCardClick);
+  });
+  notesList.querySelectorAll(".collapse-btn").forEach((btn) => {
+    btn.addEventListener("click", onToggleCollapse);
+  });
+
+  // Drag-and-drop setup
+  notesList.querySelectorAll(".note-card").forEach((card) => {
+    card.addEventListener("dragstart", onDragStart);
+    card.addEventListener("dragover", onDragOver);
+    card.addEventListener("dragleave", onDragLeave);
+    card.addEventListener("drop", onDrop);
+    card.addEventListener("dragend", onDragEnd);
   });
 }
 
@@ -279,19 +339,33 @@ function renderNotes(notes, pageUrl) {
  * Build the HTML for a single note card.
  * @param {Object} note
  * @param {string} [pageUrl]
+ * @param {boolean} isChild — true if rendering as a nested child
  * @returns {string}
  */
-function buildNoteCardHTML(note, pageUrl) {
+function buildNoteCardHTML(note, pageUrl, isChild) {
   const content = escapeHTML(note.content);
   const preview = content.length > 120 ? content.substring(0, 120) + "..." : content;
   const title = escapeHTML(note.source_title || "");
   const truncTitle = title.length > 40 ? title.substring(0, 40) + "..." : title;
   const isCurrentPage = pageUrl && note.source_url === pageUrl;
 
+  const childClass = isChild ? " child-card" : "";
+  const parentAttr = note.parentId ? ` data-parent-id="${note.parentId}"` : "";
+
+  // Collapse button for headings that could have children
+  let collapseBtn = "";
+  if (note.type === "heading" && !isChild) {
+    const icon = note.collapsed ? "▶" : "▼";
+    collapseBtn = `<button class="collapse-btn" data-target="${note.id}" title="Toggle children">${icon}</button>`;
+  }
+
   let html = `
-    <div class="note-card" data-id="${note.id}" data-notebook="${escapeHTML(note.notebook)}" data-type="${note.type}">
+    <div class="note-card${childClass}" data-id="${note.id}" data-notebook="${escapeHTML(note.notebook)}" data-type="${note.type}"${parentAttr} draggable="true">
       <button class="note-delete-btn" title="Delete note">✕</button>
-      <div class="note-type">${note.type}</div>
+      <div class="note-card-header">
+        ${collapseBtn}
+        <div class="note-type">${note.type}</div>
+      </div>
       <div class="note-content">${preview}</div>`;
 
   if (note.comment) {
@@ -308,6 +382,135 @@ function buildNoteCardHTML(note, pageUrl) {
     </div>`;
 
   return html;
+}
+
+// ─────────────────────────────────────────────
+// Collapse / Expand
+// ─────────────────────────────────────────────
+
+async function onToggleCollapse(e) {
+  e.stopPropagation();
+  const btn = e.target.closest(".collapse-btn");
+  if (!btn) return;
+
+  const targetId = btn.dataset.target;
+  const note = currentNotes.find((n) => n.id === targetId);
+  if (!note) return;
+
+  const newCollapsed = !note.collapsed;
+  note.collapsed = newCollapsed;
+
+  // Persist to storage
+  try {
+    await sendMsg("TOGGLE_COLLAPSED", {
+      noteId: targetId,
+      notebookName: note.notebook,
+      collapsed: newCollapsed,
+    });
+  } catch (_) { /* continue with UI update even if persist fails */ }
+
+  // Toggle children visibility
+  const childrenContainer = notesList.querySelector(`.note-children[data-parent="${targetId}"]`);
+  if (childrenContainer) {
+    childrenContainer.style.display = newCollapsed ? "none" : "block";
+  }
+  btn.textContent = newCollapsed ? "▶" : "▼";
+}
+
+// ─────────────────────────────────────────────
+// Drag-and-Drop
+// ─────────────────────────────────────────────
+
+let draggedNoteId = null;
+
+function onDragStart(e) {
+  const card = e.target.closest(".note-card");
+  if (!card) return;
+  draggedNoteId = card.dataset.id;
+  e.dataTransfer.effectAllowed = "move";
+  e.dataTransfer.setData("text/plain", card.dataset.id);
+  card.classList.add("dragging");
+}
+
+function onDragOver(e) {
+  e.preventDefault();
+  e.dataTransfer.dropEffect = "move";
+  const card = e.target.closest(".note-card");
+  if (card && card.dataset.id !== draggedNoteId) {
+    card.classList.add("drag-over");
+  }
+}
+
+function onDragLeave(e) {
+  const card = e.target.closest(".note-card");
+  if (card) card.classList.remove("drag-over");
+}
+
+function onDragEnd(e) {
+  draggedNoteId = null;
+  notesList.querySelectorAll(".note-card").forEach((c) => {
+    c.classList.remove("dragging", "drag-over");
+  });
+}
+
+async function onDrop(e) {
+  e.preventDefault();
+  const targetCard = e.target.closest(".note-card");
+  if (!targetCard || !draggedNoteId) return;
+  targetCard.classList.remove("drag-over");
+
+  const targetId = targetCard.dataset.id;
+  if (targetId === draggedNoteId) return;
+
+  const draggedNote = currentNotes.find((n) => n.id === draggedNoteId);
+  const targetNote = currentNotes.find((n) => n.id === targetId);
+  if (!draggedNote || !targetNote) return;
+
+  let newParentId;
+  let newOrder;
+
+  if (targetNote.type === "heading" && !targetNote.parentId) {
+    // Drop on heading → nest under it
+    newParentId = targetNote.id;
+    const siblings = currentNotes.filter((n) => n.parentId === targetNote.id);
+    newOrder = siblings.length;
+  } else {
+    // Drop on regular note → insert after it at same level
+    newParentId = targetNote.parentId || null;
+    newOrder = (targetNote.order ?? 0) + 0.5;
+  }
+
+  // Update dragged note locally
+  draggedNote.parentId = newParentId;
+  draggedNote.order = newOrder;
+
+  // Rebalance orders for all siblings of the new parent
+  const siblings = currentNotes
+    .filter((n) => (n.parentId || null) === (newParentId || null))
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+
+  const updates = siblings.map((n, i) => {
+    n.order = i;
+    return { noteId: n.id, parentId: n.parentId || null, order: i };
+  });
+
+  // Also update the dragged note's parentId in the updates
+  const draggedUpdate = updates.find((u) => u.noteId === draggedNoteId);
+  if (draggedUpdate) {
+    draggedUpdate.parentId = newParentId;
+  }
+
+  try {
+    await sendMsg("REORDER_NOTES", {
+      notebookName: draggedNote.notebook,
+      updates,
+    });
+  } catch (err) {
+    console.error("[popup] REORDER_NOTES failed:", err);
+  }
+
+  renderNotes(currentNotes, currentPageUrl);
+  draggedNoteId = null;
 }
 
 /**
@@ -558,6 +761,25 @@ function buildExportHTML(notes, notebookName, layout) {
     return escapeHtml(note.content);
   }
 
+  // Build a tree from notes for hierarchy-aware rendering
+  function buildTree(allNotes) {
+    const cMap = {};
+    const top = [];
+    for (const n of allNotes) {
+      if (!n.parentId) { top.push(n); }
+      else {
+        if (!cMap[n.parentId]) cMap[n.parentId] = [];
+        cMap[n.parentId].push(n);
+      }
+    }
+    const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0);
+    top.sort(byOrder);
+    for (const k in cMap) cMap[k].sort(byOrder);
+    return { top, cMap };
+  }
+
+  const tree = buildTree(notes);
+
   // Build notes HTML based on layout
   let notesHtml = "";
   let layoutCSS = "";
@@ -569,25 +791,43 @@ function buildExportHTML(notes, notebookName, layout) {
       body { font-family: Georgia, serif; max-width: 800px; margin: 40px auto; color: #333; line-height: 1.6; }
       h1 { border-bottom: 2px solid #333; padding-bottom: 8px; font-size: 24px; }
       .note { margin: 20px 0; padding: 16px; border-left: 4px solid #555; page-break-inside: avoid; }
+      .note.heading-note { border-left-color: #2196F3; }
+      .note .children { margin-left: 20px; }
+      .note.child-note { margin: 10px 0; padding: 12px; border-left: 3px solid #aaa; }
       .note-type { font-size: 11px; text-transform: uppercase; color: #888; letter-spacing: 1px; }
       .note-content { font-size: 15px; margin: 8px 0; }
+      h3.heading-title { font-size: 17px; margin: 4px 0 8px; color: #222; }
       .note-source { font-size: 12px; color: #666; }
       .note-comment { font-style: italic; color: #888; font-size: 13px; margin-top: 6px; }
     `;
-    notesHtml = notes
-      .map(
-        (n) => `
-      <div class="note">
-        <div class="note-type">${n.type.toUpperCase()}</div>
-        <div class="note-content">${buildNoteContent(n)}</div>
-        ${n.comment ? `<div class="note-comment">💬 ${escapeHtml(n.comment)}</div>` : ""}
-        <div class="note-source">
-          📎 <a href="${escapeHtml(n.source_url)}">${escapeHtml(n.source_title)}</a> · ${new Date(n.created_at).toLocaleDateString()}
-        </div>
-      </div>
-    `
-      )
-      .join("");
+
+    function renderA4Note(n) {
+      const isHeading = n.type === "heading";
+      const children = tree.cMap[n.id] || [];
+      let h = `<div class="note${isHeading ? " heading-note" : ""}">`;
+      h += `<div class="note-type">${n.type.toUpperCase()}</div>`;
+      if (isHeading) {
+        h += `<h3 class="heading-title">${escapeHtml(n.content)}</h3>`;
+      } else {
+        h += `<div class="note-content">${buildNoteContent(n)}</div>`;
+      }
+      if (n.comment) h += `<div class="note-comment">💬 ${escapeHtml(n.comment)}</div>`;
+      h += `<div class="note-source">📎 <a href="${escapeHtml(n.source_url)}">${escapeHtml(n.source_title)}</a> · ${new Date(n.created_at).toLocaleDateString()}</div>`;
+      if (children.length > 0) {
+        h += `<div class="children">`;
+        for (const child of children) {
+          h += `<div class="note child-note">`;
+          h += `<div class="note-content">${buildNoteContent(child)}</div>`;
+          if (child.comment) h += `<div class="note-comment">💬 ${escapeHtml(child.comment)}</div>`;
+          h += `<div class="note-source">📎 ${escapeHtml(child.source_title)}</div>`;
+          h += `</div>`;
+        }
+        h += `</div>`;
+      }
+      h += `</div>`;
+      return h;
+    }
+    notesHtml = tree.top.map(renderA4Note).join("");
   } else if (layout === "ruled") {
     layoutTitle = "Ruled Notebook";
     layoutCSS = `
@@ -633,22 +873,28 @@ function buildExportHTML(notes, notebookName, layout) {
         margin: 4px 0; 
       }
     `;
-    notesHtml =
-      `<div class="notebook-paper">` +
-      notes
-        .map(
-          (n) => `
-        <div class="note">
-          <span class="note-type-label">[${n.type}]</span> 
-          <span class="note-content">${n.type === "flowchart" ? buildNoteContent(n) : escapeHtml(n.content)}</span>
-          ${n.comment ? `<br><span style="color:#888; font-style:italic">💬 ${escapeHtml(n.comment)}</span>` : ""}
-          <div class="note-source">↳ ${escapeHtml(n.source_title)}</div>
-          <hr class="note-divider">
-        </div>
-      `
-        )
-        .join("") +
-      `</div>`;
+    function renderRuledNote(n, indent) {
+      const prefix = indent ? "  ↳ " : "";
+      const underline = n.type === "heading" ? "text-decoration:underline;font-weight:bold;" : "";
+      let h = `<div class="note" style="${indent ? "margin-left:30px;" : ""}">`;
+      h += `<span class="note-type-label">[${n.type}]</span> `;
+      h += `<span class="note-content" style="${underline}">${prefix}${n.type === "flowchart" ? buildNoteContent(n) : escapeHtml(n.content)}</span>`;
+      if (n.comment) h += `<br><span style="color:#888; font-style:italic">💬 ${escapeHtml(n.comment)}</span>`;
+      h += `<div class="note-source">↳ ${escapeHtml(n.source_title)}</div>`;
+      h += `<hr class="note-divider">`;
+      h += `</div>`;
+      return h;
+    }
+
+    notesHtml = `<div class="notebook-paper">`;
+    for (const n of tree.top) {
+      notesHtml += renderRuledNote(n, false);
+      const children = tree.cMap[n.id] || [];
+      for (const child of children) {
+        notesHtml += renderRuledNote(child, true);
+      }
+    }
+    notesHtml += `</div>`;
   } else if (layout === "study") {
     layoutTitle = "Study Sheet";
     layoutCSS = `
@@ -679,20 +925,28 @@ function buildExportHTML(notes, notebookName, layout) {
       }
     `;
 
-    // Separate notes by type for study sheet sections
-    const headings = notes.filter((n) => n.type === "heading");
-    const keyPoints = notes.filter((n) => n.type === "bullet" || n.type === "highlight");
-    const details = notes.filter((n) => n.type === "note" || n.type === "paragraph" || n.type === "bold");
-    const comments = notes.filter((n) => n.type === "comment");
+    // Separate notes by type (top-level only for some sections)
+    const headings = notes.filter((n) => n.type === "heading" && !n.parentId);
+    const keyPoints = notes.filter((n) => (n.type === "bullet" || n.type === "highlight") && !n.parentId);
+    const details = notes.filter((n) => (n.type === "note" || n.type === "paragraph" || n.type === "bold") && !n.parentId);
+    const comments = notes.filter((n) => n.type === "comment" && !n.parentId);
     const flowcharts = notes.filter((n) => n.type === "flowchart");
 
     notesHtml = `
       ${headings.length ? `
         <div class="section">
           <div class="section-header">📌 Main Topics</div>
-          <ul class="key-points">
-            ${headings.map((n) => `<li><strong>${escapeHtml(n.content)}</strong></li>`).join("")}
-          </ul>
+          ${headings.map((h) => {
+            const children = tree.cMap[h.id] || [];
+            let s = `<div style="margin-bottom:12px"><strong style="font-size:15px">${escapeHtml(h.content)}</strong>`;
+            if (children.length > 0) {
+              s += `<ul class="key-points" style="margin-top:4px">`;
+              s += children.map((c) => `<li>${escapeHtml(c.content)}</li>`).join("");
+              s += `</ul>`;
+            }
+            s += `</div>`;
+            return s;
+          }).join("")}
         </div>` : ""}
       
       ${keyPoints.length ? `

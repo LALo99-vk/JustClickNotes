@@ -14,7 +14,54 @@ import {
   setActiveNotebook,
   getActiveNotebook,
   appendToNote,
+  updateNoteFields,
+  reorderNotes,
 } from "../modules/storage.js";
+
+// ─────────────────────────────────────────────
+// Auto-nesting: track last heading per notebook
+// ─────────────────────────────────────────────
+
+const HEADING_EXPIRY_MS = 5 * 60 * 1000; // 5 minutes
+
+async function getLastHeading(notebookName) {
+  const data = await chrome.storage.local.get("lastHeadingByNotebook");
+  const map = data.lastHeadingByNotebook || {};
+  const entry = map[notebookName];
+  if (!entry) return null;
+
+  const age = Date.now() - new Date(entry.timestamp).getTime();
+  if (age > HEADING_EXPIRY_MS) return null;
+  return entry;
+}
+
+async function setLastHeading(notebookName, headingId) {
+  const data = await chrome.storage.local.get("lastHeadingByNotebook");
+  const map = data.lastHeadingByNotebook || {};
+  map[notebookName] = { headingId, timestamp: new Date().toISOString() };
+  await chrome.storage.local.set({ lastHeadingByNotebook: map });
+}
+
+/**
+ * Determine parentId and order for a new note based on auto-nesting rules.
+ */
+async function resolveNesting(notebookName, noteType) {
+  const notes = await getNotes(notebookName);
+
+  if (noteType === "heading") {
+    const topLevel = notes.filter((n) => !n.parentId);
+    return { parentId: null, order: topLevel.length };
+  }
+
+  const lastHeading = await getLastHeading(notebookName);
+  if (lastHeading) {
+    const children = notes.filter((n) => n.parentId === lastHeading.headingId);
+    return { parentId: lastHeading.headingId, order: children.length };
+  }
+
+  const topLevel = notes.filter((n) => !n.parentId);
+  return { parentId: null, order: topLevel.length };
+}
 
 // ─────────────────────────────────────────────
 // Menu item ID → note type mapping
@@ -184,6 +231,10 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     }
 
     const activeNotebook = await getActiveNotebook();
+    const targetNotebook = targetNotebookOverride || activeNotebook;
+
+    // Auto-nesting: determine parentId and order
+    const nesting = await resolveNesting(targetNotebook, noteType);
 
     const noteObject = {
       id: crypto.randomUUID(),
@@ -192,10 +243,18 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
       source_url: tab.url,
       source_title: tab.title,
       created_at: new Date().toISOString(),
-      notebook: targetNotebookOverride || activeNotebook,
+      notebook: targetNotebook,
+      parentId: nesting.parentId,
+      order: nesting.order,
+      collapsed: false,
     };
 
     await addNote(noteObject);
+
+    // Track heading for future auto-nesting
+    if (noteType === "heading") {
+      await setLastHeading(targetNotebook, noteObject.id);
+    }
     console.log(
       `[service-worker] Saved "${noteType}" note to "${noteObject.notebook}".`
     );
@@ -314,6 +373,34 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             message.noteId,
             message.notebookName,
             message.appendText
+          );
+          sendResponse({ success: true });
+          break;
+        }
+
+        // ── Hierarchy operations ──
+
+        case "UPDATE_NOTE_FIELDS": {
+          await updateNoteFields(
+            message.noteId,
+            message.notebookName,
+            message.fields
+          );
+          sendResponse({ success: true });
+          break;
+        }
+
+        case "REORDER_NOTES": {
+          await reorderNotes(message.notebookName, message.updates);
+          sendResponse({ success: true });
+          break;
+        }
+
+        case "TOGGLE_COLLAPSED": {
+          await updateNoteFields(
+            message.noteId,
+            message.notebookName,
+            { collapsed: message.collapsed }
           );
           sendResponse({ success: true });
           break;

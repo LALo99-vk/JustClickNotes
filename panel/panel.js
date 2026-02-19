@@ -92,32 +92,73 @@ async function init() {
 // ─────────────────────────────────────────────
 
 /**
- * Render notes into the panel, separating current-page notes.
+ * Build a tree from flat notes array.
+ */
+function buildTree(notes) {
+  const childrenMap = {};
+  const topLevel = [];
+  for (const n of notes) {
+    if (n.parentId === undefined) n.parentId = null;
+    if (n.order === undefined) n.order = 0;
+    if (n.collapsed === undefined) n.collapsed = false;
+  }
+  for (const n of notes) {
+    if (n.parentId) {
+      if (!childrenMap[n.parentId]) childrenMap[n.parentId] = [];
+      childrenMap[n.parentId].push(n);
+    } else {
+      topLevel.push(n);
+    }
+  }
+  const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0);
+  topLevel.sort(byOrder);
+  for (const k in childrenMap) childrenMap[k].sort(byOrder);
+  return { topLevel, childrenMap };
+}
+
+/**
+ * Render notes into the panel as a tree, separating current-page notes.
  * @param {Array} notes
  * @param {string} pageUrl
  */
 function renderPanelNotes(notes, pageUrl) {
-  // Separate notes by current page
-  const fromThisPage = notes.filter((n) => n.source_url === pageUrl);
-  const others = notes;
+  allPanelNotes = notes;
 
-  // Show/hide current page section
+  // Current page section (flat)
+  const fromThisPage = notes.filter((n) => n.source_url === pageUrl);
   if (fromThisPage.length > 0) {
     currentPageSection.style.display = "block";
     currentPageNotes.innerHTML = fromThisPage
-      .map((note) => buildPanelNoteCard(note, true))
+      .map((note) => buildPanelNoteCard(note, true, false))
       .join("");
   } else {
     currentPageSection.style.display = "none";
     currentPageNotes.innerHTML = "";
   }
 
-  // Render all notes
+  // All notes as tree
   if (notes.length > 0) {
-    panelNotesList.innerHTML = notes
-      .map((note) => buildPanelNoteCard(note, false))
-      .join("");
+    const { topLevel, childrenMap } = buildTree(notes);
+    let html = "";
+    for (const note of topLevel) {
+      html += buildPanelNoteCard(note, false, false);
+      const children = childrenMap[note.id];
+      if (children && children.length > 0) {
+        const hidden = note.collapsed ? ' style="display:none"' : "";
+        html += `<div class="panel-children" data-parent="${note.id}"${hidden}>`;
+        for (const child of children) {
+          html += buildPanelNoteCard(child, false, true);
+        }
+        html += `</div>`;
+      }
+    }
+    panelNotesList.innerHTML = html;
     panelEmpty.classList.remove("visible");
+
+    // Attach collapse handlers
+    panelNotesList.querySelectorAll(".panel-collapse-btn").forEach((btn) => {
+      btn.addEventListener("click", onPanelToggleCollapse);
+    });
   } else {
     panelNotesList.innerHTML = "";
     panelEmpty.classList.add("visible");
@@ -128,24 +169,61 @@ function renderPanelNotes(notes, pageUrl) {
  * Build HTML for a single panel note card.
  * @param {Object} note
  * @param {boolean} isCurrentPage
+ * @param {boolean} isChild
  * @returns {string}
  */
-function buildPanelNoteCard(note, isCurrentPage) {
+function buildPanelNoteCard(note, isCurrentPage, isChild) {
   const content = escapeHTML(note.content);
   const preview = content.length > 80 ? content.substring(0, 80) + "..." : content;
   const sourceTitle = escapeHTML(note.source_title || "");
 
-  const cardClass = isCurrentPage ? "panel-note-card current-page" : "panel-note-card";
+  let cardClass = isCurrentPage ? "panel-note-card current-page" : "panel-note-card";
+  if (isChild) cardClass += " panel-child-card";
+
+  let collapseBtn = "";
+  if (note.type === "heading" && !isChild) {
+    const icon = note.collapsed ? "▶" : "▼";
+    collapseBtn = `<span class="panel-collapse-btn" data-id="${note.id}">${icon}</span> `;
+  }
 
   return `
-    <div class="${cardClass}">
-      <div class="panel-note-content">${preview}</div>
+    <div class="${cardClass}" data-id="${note.id}">
+      <div class="panel-note-content">${collapseBtn}${preview}</div>
       <div class="panel-note-meta">
         <span class="panel-note-type">${note.type}</span>
         <span>${sourceTitle}</span>
       </div>
     </div>
   `;
+}
+
+// Store panel notes for collapse state
+let allPanelNotes = [];
+
+async function onPanelToggleCollapse(e) {
+  e.stopPropagation();
+  const btn = e.target.closest(".panel-collapse-btn");
+  if (!btn) return;
+
+  const noteId = btn.dataset.id;
+  const note = allPanelNotes.find((n) => n.id === noteId);
+  if (!note) return;
+
+  note.collapsed = !note.collapsed;
+
+  try {
+    await sendMsg("TOGGLE_COLLAPSED", {
+      noteId,
+      notebookName: note.notebook,
+      collapsed: note.collapsed,
+    });
+  } catch (_) { /* UI still updates */ }
+
+  const container = panelNotesList.querySelector(`.panel-children[data-parent="${noteId}"]`);
+  if (container) {
+    container.style.display = note.collapsed ? "none" : "block";
+  }
+  btn.textContent = note.collapsed ? "▶" : "▼";
 }
 
 /**

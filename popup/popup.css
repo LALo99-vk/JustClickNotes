@@ -568,6 +568,63 @@ body.full-tab-mode .flowchart-container {
 }
 
 /* ─────────────────────────────────────────────
+   TREE VIEW — Hierarchy
+   ───────────────────────────────────────────── */
+
+.note-card-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.collapse-btn {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 10px;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 3px;
+  line-height: 1;
+  transition: color 0.15s, background 0.15s;
+  flex-shrink: 0;
+}
+
+.collapse-btn:hover {
+  color: var(--accent);
+  background: rgba(233, 69, 96, 0.15);
+}
+
+/* Child note indentation */
+.note-children {
+  margin-left: 20px;
+  border-left: 1px dashed var(--border);
+  padding-left: 4px;
+}
+
+.note-card.child-card {
+  background: rgba(22, 33, 62, 0.7);
+  font-size: 12px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  border-left-width: 2px;
+}
+
+.note-card.child-card .note-content {
+  font-size: 11px;
+}
+
+/* Drag-and-drop states */
+.note-card.dragging {
+  opacity: 0.4;
+}
+
+.note-card.drag-over {
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+}
+
+/* ─────────────────────────────────────────────
    NOTE CARD ENTRANCE ANIMATION
    ───────────────────────────────────────────── */
 

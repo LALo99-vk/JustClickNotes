@@ -226,6 +226,36 @@ body {
   transform: scale(0.98);
 }
 
+/* ── Tree view ── */
+
+.panel-children {
+  margin-left: 14px;
+  border-left: 1px dashed #2a2a4a;
+  padding-left: 4px;
+}
+
+.panel-child-card {
+  background: rgba(22, 33, 62, 0.6);
+  font-size: 12px;
+  padding: 6px 8px;
+  border-left-width: 1px;
+}
+
+.panel-child-card .panel-note-content {
+  font-size: 11px;
+}
+
+.panel-collapse-btn {
+  cursor: pointer;
+  font-size: 9px;
+  color: #888;
+  margin-right: 4px;
+}
+
+.panel-collapse-btn:hover {
+  color: #e94560;
+}
+
 /* ── Scrollbar styling ── */
 
 .panel-section::-webkit-scrollbar {
